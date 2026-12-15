@@ -1,0 +1,18 @@
+name: oidc-probe
+on:
+  pull_request:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: request OIDC token
+        run: |
+          echo "HAS_URL=${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}"
+          URL="$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://iam.googleapis.com/projects/959666683579/locations/global/workloadIdentityPools/ci-id-pool-github/providers/ci-provider-github"
+          curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$URL" -o idtoken.json || true
+          head -c 400 idtoken.json
+          echo
+          python3 -c "import json;d=json.load(open('idtoken.json'));print('TOKENLEN',len(d.get('value','')))"
