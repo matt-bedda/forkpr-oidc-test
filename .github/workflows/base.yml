@@ -1,0 +1,9 @@
+name: base
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo base
