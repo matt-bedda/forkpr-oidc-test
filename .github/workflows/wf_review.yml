@@ -1,0 +1,35 @@
+name: prreview-probe
+on:
+  pull_request_review:
+    types: [submitted]
+jobs:
+  probe:
+    if: github.event.review.state == 'approved'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: info
+        env:
+          SECRET_TEST: ${{ secrets.TEST_SECRET }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "EVENT=$GITHUB_EVENT_NAME"
+          echo "REF=$GITHUB_REF SHA=$GITHUB_SHA"
+          echo "HEAD_REF=${{ github.event.pull_request.head.ref }}"
+          echo "HEAD_REPO=${{ github.event.pull_request.head.repo.full_name }}"
+          echo "SECRET_SET=$([ -n "$SECRET_TEST" ] && echo yes || echo no)"
+          echo "OIDC_URL_SET=$([ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ] && echo yes || echo no)"
+          echo "TRY_WRITE"
+          code=$(curl -sS -o /tmp/out.json -w "%{http_code}" -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs" \
+            -d "{\"ref\":\"refs/heads/prreview-write-test-${GITHUB_RUN_ID}\",\"sha\":\"$GITHUB_SHA\"}")
+          echo "WRITE_HTTP=$code"
+          head -c 300 /tmp/out.json; echo
+          if [ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
+            url="$ACTIONS_ID_TOKEN_REQUEST_URL&audience=prreview-probe-aud"
+            curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$url" -o /tmp/idt.json || true
+            python3 -c "import json;d=json.load(open('/tmp/idt.json'));print('TOKENLEN',len(d.get('value','')))"
+            python3 -c "import json,base64;d=json.load(open('/tmp/idt.json'));t=d['value'].split('.')[1];print('CLAIMS',base64.urlsafe_b64decode(t+'='*(-len(t)%4)).decode())" || true
+          fi
